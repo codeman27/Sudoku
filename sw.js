@@ -1,4 +1,4 @@
-const CACHE_NAME = "sudoku-journal-v4";
+const CACHE_NAME = "sudoku-journal-v5";
 const APP_SHELL = [
   "./",
   "./index.html",

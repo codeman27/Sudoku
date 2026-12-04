@@ -44,6 +44,83 @@ function startServer() {
       if (bb.width > 390) throw new Error('board too wide: ' + bb.width);
     });
 
+    await test('horizontal and vertical box dividers match', async () => {
+      const borders = await page.evaluate(() => [...document.querySelectorAll('.cell')].map((cell) => {
+        const s = getComputedStyle(cell);
+        return { bottom: s.borderBottomWidth, bottomColor: s.borderBottomColor,
+          right: s.borderRightWidth, rightColor: s.borderRightColor };
+      }));
+      const strong = borders[2];
+      if (strong.right !== '2px') throw new Error('vertical divider is not strong');
+      for (let i = 0; i < 81; i++) {
+        const row = Math.floor(i / 9), col = i % 9, b = borders[i];
+        const bottom = row === 8 ? '0px' : row === 2 || row === 5 ? '2px' : '1px';
+        const right = col === 8 ? '0px' : col === 2 || col === 5 ? '2px' : '1px';
+        if (b.bottom !== bottom || b.right !== right) throw new Error('wrong borders at cell ' + i);
+        if (bottom === '2px' && b.bottomColor !== strong.rightColor)
+          throw new Error('horizontal divider color differs at cell ' + i);
+      }
+    });
+
+    await test('matching numbers highlight across the board and follow edits', async () => {
+      const isolated = await browser.newContext();
+      try {
+        const p = await isolated.newPage();
+        await p.goto(url);
+        const { given, match, empty, peer } = await p.evaluate(() => {
+          const g = debugState().grid;
+          const given = g.findIndex((v, i) => v && Sudoku.PEERS[i].some((j) => g[j] === 0) &&
+            g.some((other, j) => j !== i && other === v && !Sudoku.PEERS[i].includes(j)));
+          const peer = given < 0 ? undefined : Sudoku.PEERS[given].find((i) => g[i] === 0);
+          return {
+            given,
+            match: g.findIndex((v, i) => i !== given && v === g[given] && !Sudoku.PEERS[given].includes(i)),
+            empty: g.findIndex((v, i) => v === 0 && i !== peer),
+            peer
+          };
+        });
+        if (given < 0 || match < 0 || empty < 0 || peer === undefined) throw new Error('missing test cells');
+        const cell = (i) => p.locator('.cell[data-idx="' + i + '"]');
+        const assertMatches = async () => {
+          const result = await p.evaluate(() => {
+            const { grid, selected } = debugState();
+            const cells = [...document.querySelectorAll('.cell')];
+            return cells.every((el, i) => el.classList.contains('same') ===
+              (i !== selected && grid[selected] !== 0 && grid[i] === grid[selected]));
+          });
+          if (!result) throw new Error('matching highlights do not reflect selected value');
+        };
+        await cell(given).click();
+        await assertMatches();
+        if (!(await cell(match).evaluate((el) => el.classList.contains('same'))))
+          throw new Error('non-peer match not highlighted');
+        const colors = await p.evaluate(({ given, match, peer }) => {
+          const cells = document.querySelectorAll('.cell');
+          return [given, match, peer].map((i) => getComputedStyle(cells[i]).backgroundColor);
+        }, { given, match, peer });
+        if (new Set(colors).size !== 3) throw new Error('selection, matches, and peers are not visually distinct');
+        const value = await p.evaluate((i) => debugState().grid[i], given);
+        await cell(peer).click();
+        await assertMatches();
+        await p.click('#tool-notes');
+        await p.click('#pad button[data-val="' + value + '"]');
+        await assertMatches();
+        await p.click('#tool-notes');
+        await p.click('#pad button[data-val="' + value + '"]');
+        await assertMatches();
+        if (!(await cell(peer).evaluate((el) => el.classList.contains('conflict'))))
+          throw new Error('conflict styling lost');
+        await p.click('#tool-erase');
+        await assertMatches();
+        await p.click('#tool-undo');
+        await assertMatches();
+        await cell(empty).click();
+        await assertMatches();
+      } finally {
+        await isolated.close();
+      }
+    });
+
     await test('board is horizontally centered, no overflow at phone sizes', async () => {
       for (const [w, h] of [[390, 844], [360, 740]]) {
         const phone = await browser.newContext({ viewport: { width: w, height: h } });

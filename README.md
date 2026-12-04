@@ -20,6 +20,7 @@ running by this project; start/stop it as needed.
 
 - Unique-solution puzzles generated per difficulty (Easy/Medium/Hard)
 - Number pad, notes (pencil marks), erase, undo, hint
+- Selecting a numbered cell highlights matching numbers across the board
 - Keyboard play: arrows move, 1–9 place, Backspace/Delete erases
 - Timer, win overlay, local stats (games, wins, best time, hints)
 - Accessible: grid/row/gridcell roles, roving tabindex, live announcements,

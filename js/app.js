@@ -105,9 +105,8 @@
         el.tabIndex = 0;
       } else {
         el.tabIndex = -1;
-        if (selected >= 0 && S.PEERS[selected].indexOf(i) !== -1) {
-          el.classList.add(grid[i] !== 0 && grid[i] === grid[selected] ? 'same' : 'peer');
-        }
+        if (selected >= 0 && v !== 0 && v === grid[selected]) el.classList.add('same');
+        else if (selected >= 0 && S.PEERS[selected].indexOf(i) !== -1) el.classList.add('peer');
       }
       if (v !== 0) {
         el.textContent = v;
