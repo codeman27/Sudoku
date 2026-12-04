@@ -14,6 +14,10 @@
 <body>
   <main class="screen" id="app">
     <p id="storage-warning" role="alert" hidden>Saved progress or statistics are unavailable. Changes may not persist.</p>
+    <div class="update-notice" id="update-notice" role="status" hidden>
+      <span>Update available</span>
+      <button type="button" id="update-app">Update</button>
+    </div>
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true">s</span> sudoku</div>
       <div class="diff-picker" role="radiogroup" aria-label="Difficulty" id="diff-picker">
@@ -48,7 +52,7 @@
     <footer class="footer">
       <span id="stats-line" aria-live="off"></span>
       <button type="button" class="new-game" id="new-game">New puzzle &#8601;</button>
-      <span class="app-version">v1.1.0</span>
+      <span class="app-version">v1.2.0</span>
     </footer>
 
     <div class="sr-only" role="status" aria-live="polite" id="announce"></div>

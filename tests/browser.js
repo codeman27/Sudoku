@@ -3,6 +3,8 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 
 const PORT = 8123;
 let passed = 0, failed = 0;
@@ -347,6 +349,89 @@ function startServer() {
         return r.status === 200 ? JSON.parse(await r.text()) : null;
       });
       if (!m || m.display !== 'standalone' || m.icons.length < 2) throw new Error('manifest: ' + JSON.stringify(m));
+    });
+
+    await test('legacy installs migrate and later updates prompt without losing progress', async () => {
+      const root = path.resolve(process.env.SUDOKU_TEST_DIR || process.cwd());
+      const currentWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+      const currentHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+      const legacyWorker = `
+        self.addEventListener('install', e => {
+          e.waitUntil(caches.open('sudoku-journal-v4').then(c => c.addAll(['./', './index.html'])));
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+        self.addEventListener('fetch', e => e.respondWith(caches.match(e.request).then(r => r || fetch(e.request))));
+      `;
+      const legacyHtml = `<!doctype html><title>Legacy</title>
+        <script>navigator.serviceWorker.register('sw.js');</script>`;
+      let release = 'legacy';
+      const updateServer = http.createServer((req, res) => {
+        const pathname = new URL(req.url, 'http://localhost').pathname;
+        const file = pathname === '/' ? '/index.html' : pathname;
+        let body;
+        if (file === '/sw.js') {
+          body = release === 'legacy' ? legacyWorker : release === 'current' ? currentWorker :
+            currentWorker.replace('sudoku-journal-v6', 'sudoku-journal-v7');
+        } else if (file === '/index.html') {
+          body = release === 'legacy' ? legacyHtml : release === 'current' ? currentHtml :
+            currentHtml.replace('v' + require('../package.json').version, 'v9.9.9');
+        } else {
+          const target = path.resolve(root, '.' + file);
+          if (!target.startsWith(root + path.sep) || !fs.existsSync(target)) {
+            res.writeHead(404).end();
+            return;
+          }
+          body = fs.readFileSync(target);
+        }
+        const ext = path.extname(file);
+        const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
+          '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+        res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        res.end(body);
+      });
+      await new Promise((resolve) => updateServer.listen(0, '127.0.0.1', resolve));
+      const isolated = await browser.newContext();
+      try {
+        const p = await isolated.newPage();
+        const updateUrl = 'http://127.0.0.1:' + updateServer.address().port + '/';
+        await p.goto(updateUrl);
+        await p.waitForFunction(() => !!navigator.serviceWorker.controller);
+        await p.evaluate(() => localStorage.setItem('migration-test', 'preserved'));
+        release = 'current';
+        await p.evaluate(async () => (await navigator.serviceWorker.ready).update());
+        await p.waitForSelector('.cell', { timeout: 15000 });
+        if (await p.evaluate(() => localStorage.getItem('migration-test')) !== 'preserved')
+          throw new Error('legacy data lost during migration');
+        if ((await p.textContent('.app-version')).trim() !== 'v' + require('../package.json').version)
+          throw new Error('legacy install did not load the current version');
+        const idx = await p.evaluate(() => debugState().grid.indexOf(0));
+        await p.click('.cell[data-idx="' + idx + '"]');
+        await p.click('#pad button[data-val="5"]');
+        const grid = await p.evaluate(() => debugState().grid.join(','));
+        const second = await isolated.newPage();
+        await second.goto(updateUrl);
+        release = 'next';
+        await p.evaluate(async () => (await navigator.serviceWorker.ready).update());
+        await p.locator('#update-notice').waitFor({ state: 'visible', timeout: 15000 });
+        if ((await p.textContent('.app-version')).trim() === 'v9.9.9')
+          throw new Error('update reloaded before consent');
+        await p.click('#update-app');
+        await p.waitForFunction(() => document.querySelector('.app-version').textContent.trim() === 'v9.9.9');
+        if (await p.evaluate(() => debugState().grid.join(',')) !== grid)
+          throw new Error('game progress lost during update');
+        await second.locator('#update-notice').waitFor({ state: 'visible', timeout: 15000 });
+        await second.click('#update-app');
+        await second.waitForFunction(() => document.querySelector('.app-version').textContent.trim() === 'v9.9.9');
+        await isolated.setOffline(true);
+        await p.reload();
+        if ((await p.textContent('.app-version')).trim() !== 'v9.9.9' ||
+            await p.evaluate(() => debugState().grid.join(',')) !== grid)
+          throw new Error('updated app or progress unavailable offline');
+      } finally {
+        await isolated.close();
+        await new Promise((resolve) => updateServer.close(resolve));
+      }
     });
 
     await test('production CSP permits offline launch and new puzzles at every difficulty', async () => {

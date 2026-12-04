@@ -14,8 +14,46 @@
   const winDetailEl = document.getElementById('win-detail');
 
   if ('serviceWorker' in navigator) {
+    const notice = document.getElementById('update-notice');
+    let registration;
+    let hadController = !!navigator.serviceWorker.controller;
+    let reloadOnChange = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (reloadOnChange) window.location.reload();
+      else if (hadController) notice.hidden = false;
+      hadController = true;
+    });
+    document.getElementById('update-app').addEventListener('click', function () {
+      if (registration && registration.waiting) {
+        reloadOnChange = true;
+        registration.waiting.postMessage('SKIP_WAITING');
+      } else {
+        window.location.reload();
+      }
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function (error) {
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        registration = reg;
+        function showWaiting() {
+          if (reg.waiting && navigator.serviceWorker.controller) notice.hidden = false;
+        }
+        function checkForUpdates() {
+          if (!navigator.onLine) return;
+          reg.update().catch(function (error) {
+            console.error('Could not check for Sudoku updates.', error);
+          });
+        }
+        reg.addEventListener('updatefound', function () {
+          const worker = reg.installing;
+          if (worker) worker.addEventListener('statechange', showWaiting);
+        });
+        showWaiting();
+        checkForUpdates();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') checkForUpdates();
+        });
+      }).catch(function (error) {
         console.error('Offline support could not be enabled.', error);
         announceEl.textContent = 'Offline support could not be enabled.';
       });

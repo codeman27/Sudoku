@@ -38,6 +38,11 @@ files. After that, the installed app can be opened offline, resume saved games,
 and generate new puzzles at every difficulty without downloading boards.
 Offline availability depends on the browser retaining the site data.
 
+When an update is ready, select **Update** to reload with the new version.
+The app also checks for updates when reopened or brought to the foreground.
+Older installs update automatically once to enable this prompt. Saved games
+and statistics are retained, but the current undo history is reset on reload.
+
 The version shown in the footer matches `package.json`; update both when
 releasing a new version.
 
