@@ -5,6 +5,9 @@
   const Store = globalThis.Store;
 
   const boardEl = document.getElementById('board');
+  const pauseBoardEl = document.getElementById('pause-board');
+  const pauseBtn = document.getElementById('pause-game');
+  const screenEl = document.getElementById('app');
   const padEl = document.getElementById('pad');
   const timerEl = document.getElementById('timer');
   const badgeEl = document.getElementById('difficulty-badge');
@@ -60,7 +63,7 @@
     });
   }
 
-  let grid, solution, notes, givens, difficulty, elapsed, hints, won;
+  let grid, solution, notes, givens, difficulty, elapsed, hints, won, paused;
   let undoStack = [];
   let notesMode = false;
   let selected = -1;
@@ -180,6 +183,14 @@
 
   function renderTimer() { timerEl.textContent = '\u25f7 ' + fmt(elapsed); }
 
+  function renderPause() {
+    boardEl.hidden = paused;
+    pauseBoardEl.hidden = !paused;
+    screenEl.classList.toggle('is-paused', paused);
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    pauseBtn.disabled = won;
+  }
+
   function renderStats() {
     const st = Store.loadStats();
     const best = st.best[difficulty];
@@ -193,7 +204,7 @@
   function save() {
     if (won) { Store.clearGame(difficulty); return; }
     Store.saveGame({ grid: grid, solution: solution, notes: notes, givens: givens,
-      difficulty: difficulty, elapsed: elapsed, hints: hints, won: won });
+      difficulty: difficulty, elapsed: elapsed, hints: hints, won: won, paused: paused });
   }
 
   // Saved in-progress board for a difficulty (default: the selected one).
@@ -208,7 +219,7 @@
   function startTimer() {
     if (timerId) clearInterval(timerId);
     timerId = setInterval(function () {
-      if (won) return;
+      if (won || paused) return;
       elapsed++;
       renderTimer();
       save();
@@ -311,6 +322,7 @@
     if (grid.indexOf(0) !== -1) return;
     if (!S.isValidFullGrid(grid)) return;
     won = true;
+    renderPause();
     const st = Store.loadStats();
     st.wins[difficulty]++;
     if (st.best[difficulty] === null || elapsed < st.best[difficulty]) st.best[difficulty] = elapsed;
@@ -336,12 +348,14 @@
     elapsed = 0;
     hints = 0;
     won = false;
+    paused = false;
     selected = -1;
     const st = Store.loadStats();
     st.games[difficulty]++;
     Store.saveStats(st);
     badgeEl.textContent = diff;
     renderTimer();
+    renderPause();
     renderAll();
     renderStats();
     save();
@@ -359,6 +373,7 @@
     elapsed = g.elapsed;
     hints = g.hints;
     won = g.won;
+    paused = g.paused === true;
     undoStack = [];
     hinted = {};
     selected = -1;
@@ -367,13 +382,34 @@
     });
     badgeEl.textContent = difficulty;
     renderTimer();
+    renderPause();
     renderAll();
     renderStats();
-    if (!won) startTimer();
-    announce('Restored ' + difficulty + ' puzzle, ' + fmt(elapsed) + ' elapsed.');
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    if (!won && !paused) startTimer();
+    announce('Restored ' + difficulty + ' puzzle, ' + fmt(elapsed) + ' elapsed.' + (paused ? ' Game paused.' : ''));
   }
 
   // Wire controls
+  function togglePause() {
+    if (won) return;
+    paused = !paused;
+    if (paused) {
+      clearInterval(timerId);
+      timerId = null;
+    } else {
+      startTimer();
+    }
+    renderPause();
+    save();
+    announce(paused ? 'Game paused. Timer stopped.' : 'Game resumed.');
+  }
+  pauseBtn.addEventListener('click', togglePause);
+  document.getElementById('resume-game').addEventListener('click', function () {
+    togglePause();
+    pauseBtn.focus();
+  });
   document.getElementById('tool-undo').addEventListener('click', undo);
   document.getElementById('tool-erase').addEventListener('click', erase);
   document.getElementById('tool-hint').addEventListener('click', hint);

@@ -1,4 +1,4 @@
-const CACHE_NAME = "sudoku-journal-v6";
+const CACHE_NAME = "sudoku-journal-v8";
 const LEGACY_CACHES = ["sudoku-journal-v4", "sudoku-journal-v5"];
 const APP_SHELL = [
   "./",

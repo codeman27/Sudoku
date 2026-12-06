@@ -296,6 +296,82 @@ function startServer() {
       if (!/Games/.test(statsText)) throw new Error('stats line: ' + statsText);
     });
 
+    await test('pause hides the puzzle, freezes time, and survives reload and difficulty switches', async () => {
+      const isolated = await browser.newContext();
+      try {
+        const p = await isolated.newPage();
+        await p.clock.install();
+        await p.goto(url);
+        const idx = await p.evaluate(() => debugState().grid.indexOf(0));
+        await p.click('.cell[data-idx="' + idx + '"]');
+        await p.click('#pad button[data-val="5"]');
+        await p.clock.runFor(2100);
+        await p.click('#pause-game');
+        const before = await p.evaluate(() => ({ state: debugState(), stats: Store.loadStats() }));
+        if (before.state.elapsed < 2) throw new Error('timer did not run before pause');
+        if (await p.locator('#board').isVisible() || await p.locator('#pad').isVisible() ||
+            await p.locator('.toolbar').isVisible()) throw new Error('puzzle or controls visible while paused');
+        if (!(await p.locator('#pause-board').isVisible()) || await p.textContent('#pause-game') !== 'Resume')
+          throw new Error('pause screen or resume control missing');
+        if (await p.evaluate(() => document.activeElement.id) !== 'pause-game')
+          throw new Error('focus lost on pause');
+        await p.clock.runFor(5000);
+        if (await p.evaluate(() => debugState().elapsed) !== before.state.elapsed)
+          throw new Error('timer advanced while paused');
+        await p.reload();
+        if (await p.locator('#board').isVisible() || await p.textContent('#pause-game') !== 'Resume')
+          throw new Error('pause not restored on reload');
+        await p.clock.runFor(3000);
+        await p.click('.diff-btn[data-diff="medium"]');
+        if (!(await p.locator('#board').isVisible())) throw new Error('new difficulty should be playable');
+        await p.click('.diff-btn[data-diff="easy"]');
+        if (await p.locator('#board').isVisible() || await p.evaluate(() => debugState().elapsed) !== before.state.elapsed)
+          throw new Error('paused difficulty not restored');
+        await p.clock.runFor(3000);
+        if (await p.evaluate(() => debugState().elapsed) !== before.state.elapsed)
+          throw new Error('timer advanced after switching back to paused puzzle');
+        await p.click('#resume-game');
+        if (!(await p.locator('#board').isVisible()) || await p.locator('#pause-board').isVisible())
+          throw new Error('board not restored on resume');
+        if (await p.evaluate(() => document.activeElement.id) !== 'pause-game')
+          throw new Error('focus lost on resume');
+        const resumed = await p.evaluate(() => ({ state: debugState(), stats: Store.loadStats() }));
+        if (resumed.state.grid.join(',') !== before.state.grid.join(',') || resumed.state.elapsed !== before.state.elapsed)
+          throw new Error('puzzle or time changed during pause');
+        if (resumed.stats.wins.easy !== before.stats.wins.easy || resumed.stats.best.easy !== before.stats.best.easy ||
+            resumed.stats.hints !== before.stats.hints) throw new Error('pause changed stats');
+        await p.clock.runFor(2100);
+        if (await p.evaluate(() => debugState().elapsed) < before.state.elapsed + 2)
+          throw new Error('timer did not resume');
+        await p.click('#pause-game');
+        await p.click('#new-game');
+        if (!(await p.locator('#board').isVisible()) || await p.textContent('#pause-game') !== 'Pause')
+          throw new Error('new puzzle should start unpaused');
+      } finally {
+        await isolated.close();
+      }
+    });
+
+    await test('pause card fits the board at phone and short desktop sizes', async () => {
+      for (const [width, height] of [[360, 740], [390, 844], [1095, 643]]) {
+        const isolated = await browser.newContext({ viewport: { width, height } });
+        try {
+          const p = await isolated.newPage();
+          await p.goto(url);
+          const board = await p.locator('#board').boundingBox();
+          await p.click('#pause-game');
+          const card = await p.locator('#pause-board').boundingBox();
+          const button = await p.locator('#resume-game').boundingBox();
+          if (Math.abs(card.width - board.width) > 1 || Math.abs(card.height - board.height) > 1 ||
+              button.x < card.x || button.x + button.width > card.x + card.width ||
+              button.y < card.y || button.y + button.height > card.y + card.height)
+            throw new Error(width + 'x' + height + ': pause card or button does not fit the board');
+        } finally {
+          await isolated.close();
+        }
+      }
+    });
+
     await test('difficulty radio changes badge; New puzzle starts new game', async () => {
       const before = await page.evaluate(() => debugState().grid.join(','));
       await page.click('.diff-btn[data-diff="medium"]');
@@ -322,6 +398,7 @@ function startServer() {
         await page.click('#tool-hint');
       }
       if (!(await page.locator('#win-overlay').isVisible())) throw new Error('overlay never shown');
+      if (!(await page.locator('#pause-game').isDisabled())) throw new Error('completed puzzle can be paused');
       const st = await page.evaluate(() => JSON.parse(localStorage.getItem(Store.STATS_KEY)));
       if (st.wins.easy !== 1) throw new Error('wins: ' + JSON.stringify(st.wins));
       if (st.best.easy === null) throw new Error('best not recorded');
@@ -372,7 +449,7 @@ function startServer() {
         let body;
         if (file === '/sw.js') {
           body = release === 'legacy' ? legacyWorker : release === 'current' ? currentWorker :
-            currentWorker.replace('sudoku-journal-v6', 'sudoku-journal-v7');
+            currentWorker.replace('sudoku-journal-v8', 'sudoku-journal-v9');
         } else if (file === '/index.html') {
           body = release === 'legacy' ? legacyHtml : release === 'current' ? currentHtml :
             currentHtml.replace('v' + require('../package.json').version, 'v9.9.9');

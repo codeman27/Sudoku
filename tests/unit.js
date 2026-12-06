@@ -114,6 +114,17 @@ test('Store: rejects malformed game data', () => {
   localStorage.removeItem(Store.GAME_KEY);
 });
 
+test('Store: paused state is optional and must be boolean', () => {
+  const game = blankGame('easy', 12);
+  game.paused = true;
+  Store.saveGame(game);
+  assert.deepStrictEqual(Store.loadGame('easy'), game);
+  game.paused = 'true';
+  localStorage.setItem(Store.slotKey('easy'), JSON.stringify(game));
+  assert.strictEqual(Store.loadGame('easy'), null);
+  Store.clearGame('easy');
+});
+
 function blankGame(diff, elapsed) {
   return { grid: new Array(81).fill(0), solution: new Array(81).fill(1),
     notes: Array.from({ length: 81 }, () => []), givens: new Array(81).fill(false),

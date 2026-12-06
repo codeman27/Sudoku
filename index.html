@@ -35,10 +35,22 @@
 
     <div class="game-meta">
       <span class="badge" id="difficulty-badge">easy</span>
-      <span class="timer" id="timer" role="timer" aria-label="Time elapsed">&#9719; 00:00</span>
+      <div class="time-controls">
+        <span class="timer" id="timer" role="timer" aria-label="Time elapsed">&#9719; 00:00</span>
+        <button type="button" class="pause-button" id="pause-game">Pause</button>
+      </div>
     </div>
 
     <div class="board" id="board" role="grid" aria-label="Sudoku board, 9 by 9"></div>
+    <section class="board pause-board" id="pause-board" aria-labelledby="pause-title" hidden>
+      <div class="pause-content">
+        <p class="pause-overline">A moment for yourself</p>
+        <div class="pause-emblem" aria-hidden="true"><span></span><span></span></div>
+        <h3 id="pause-title">Take a little pause.</h3>
+        <p class="pause-message">Your puzzle is waiting for you.<br>The clock has stopped.</p>
+        <button type="button" class="pause-resume" id="resume-game">Return to puzzle <span aria-hidden="true">&#8594;</span></button>
+      </div>
+    </section>
 
     <div class="toolbar" role="toolbar" aria-label="Game tools">
       <button type="button" class="tool" id="tool-undo"><span class="tool-icon" aria-hidden="true">&#8630;</span>Undo</button>
@@ -52,7 +64,7 @@
     <footer class="footer">
       <span id="stats-line" aria-live="off"></span>
       <button type="button" class="new-game" id="new-game">New puzzle &#8601;</button>
-      <span class="app-version">v1.2.0</span>
+      <span class="app-version">v1.3.0</span>
     </footer>
 
     <div class="sr-only" role="status" aria-live="polite" id="announce"></div>

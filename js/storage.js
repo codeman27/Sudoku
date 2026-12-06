@@ -49,7 +49,8 @@
       Array.isArray(g.notes) && g.notes.length === 81 &&
       g.notes.every((n) => Array.isArray(n) && n.every((v) => Number.isInteger(v) && v >= 1 && v <= 9)) &&
       ['easy', 'medium', 'hard'].includes(g.difficulty) &&
-      nonnegativeInteger(g.elapsed) && nonnegativeInteger(g.hints) && typeof g.won === 'boolean';
+      nonnegativeInteger(g.elapsed) && nonnegativeInteger(g.hints) && typeof g.won === 'boolean' &&
+      (g.paused === undefined || typeof g.paused === 'boolean');
   }
   function validStats(s) {
     return s && s.games && s.wins && s.best &&

@@ -22,7 +22,9 @@ running by this project; start/stop it as needed.
 - Number pad, notes (pencil marks), erase, undo, hint
 - Selecting a numbered cell highlights matching numbers across the board
 - Keyboard play: arrows move, 1–9 place, Backspace/Delete erases
-- Timer, win overlay, local stats (games, wins, best time, hints)
+- Timer with pause/resume (hides the board and stops the clock), win overlay,
+  local stats (games, wins, best time, hints). Paused games remain paused
+  after reloading or switching difficulties.
 - Accessible: grid/row/gridcell roles, roving tabindex, live announcements,
   contrast-adjusted palette (≥ 4.5:1 for text)
 - Mobile-friendly responsive layout
