@@ -64,6 +64,32 @@ function startServer() {
       }
     });
 
+    await test('all 9 rows and columns keep equal size even when rows are empty', async () => {
+      const isolated = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      try {
+        const p = await isolated.newPage();
+        await p.goto(url);
+        const sizes = await p.evaluate(() => {
+          const cells = [...document.querySelectorAll('.cell')];
+          for (const r of [0, 2]) {
+            for (let c = 0; c < 9; c++) {
+              cells[r * 9 + c].textContent = '';
+              cells[r * 9 + c].className = 'cell';
+            }
+          }
+          const rows = Array.from({ length: 9 }, (_, r) => cells[r * 9].getBoundingClientRect().height);
+          const cols = Array.from({ length: 9 }, (_, c) => cells[c].getBoundingClientRect().width);
+          return { rows, cols };
+        });
+        const minRow = Math.min(...sizes.rows), maxRow = Math.max(...sizes.rows);
+        const minCol = Math.min(...sizes.cols), maxCol = Math.max(...sizes.cols);
+        if (maxRow - minRow > 1) throw new Error('unequal row heights: ' + sizes.rows.map((n) => n.toFixed(1)).join(', '));
+        if (maxCol - minCol > 1) throw new Error('unequal col widths: ' + sizes.cols.map((n) => n.toFixed(1)).join(', '));
+      } finally {
+        await isolated.close();
+      }
+    });
+
     await test('matching numbers highlight across the board and follow edits', async () => {
       const isolated = await browser.newContext();
       try {
@@ -449,7 +475,7 @@ function startServer() {
         let body;
         if (file === '/sw.js') {
           body = release === 'legacy' ? legacyWorker : release === 'current' ? currentWorker :
-            currentWorker.replace('sudoku-journal-v8', 'sudoku-journal-v9');
+            currentWorker.replace(/sudoku-journal-v\d+/, 'sudoku-journal-v999');
         } else if (file === '/index.html') {
           body = release === 'legacy' ? legacyHtml : release === 'current' ? currentHtml :
             currentHtml.replace('v' + require('../package.json').version, 'v9.9.9');
